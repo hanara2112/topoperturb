@@ -1,21 +1,14 @@
-"""Shared settings for the experiments: paths, the cells we study, and names.
-
-The perturbations are the eight K562 pilot knockdowns, and for RPE1 the four
-knockdowns shared with K562 plus one strong positive control (the largest
-centroid shift among eligible genes). Genes are Ensembl IDs; symbols are for
-display only.
-"""
+"""Shared paths, gene identifiers and experiment settings."""
 import sys
+from functools import lru_cache
 from pathlib import Path
-
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))                 # import the topoperturb package when run as a script
 
 DATA = ROOT / "data"
 RESULTS = ROOT / "results"
-N_CELLS, N_PCS, SEED = 150, 30, 42
+N_CELLS, SEED = 150, 42
 
 TARGETS = {
     "k562": ["ENSG00000099821", "ENSG00000168827", "ENSG00000146007", "ENSG00000119203",
@@ -31,20 +24,25 @@ SYMBOLS = {
 
 
 def symbol(gene):
-    """Readable label for a gene ID (falls back to the ID itself)."""
     return SYMBOLS.get(gene, gene)
 
 
-def data_source(cache):
-    """Describe where the expression came from, for the saved provenance record."""
-    return f"local cache {cache}" if cache else "Hugging Face (pinned revision)"
+def representation(n_pcs):
+    return "genes" if n_pcs is None else f"{n_pcs}pc"
 
 
 def cloud_path(cell_line, n_pcs=None):
-    """Where ``01_prepare_data`` writes the PCA clouds for a cell line.
-
-    The primary ``N_PCS`` representation keeps the plain name; other PC counts are
-    tagged, so a representation-sensitivity run never overwrites the primary clouds.
-    """
-    name = "clouds.npz" if n_pcs in (None, N_PCS) else f"clouds_{n_pcs}pc.npz"
+    if n_pcs is None:
+        return DATA / cell_line / "expression.npz"
+    name = "clouds.npz" if n_pcs == 30 else f"clouds_{n_pcs}pc.npz"
     return DATA / cell_line / name
+
+
+@lru_cache(maxsize=None)
+def clouds(cell_line, n_pcs):
+    from topoperturb import data
+    return data.load_clouds(cloud_path(cell_line, n_pcs))[0]
+
+
+def add_representation_option(parser):
+    parser.add_argument("--n-pcs", type=int, help="Use this many control-fitted PCs (default: all prepared genes).")

@@ -1,7 +1,6 @@
-"""Small, consistent figure helpers. Each experiment saves one figure with these."""
 import matplotlib
 
-matplotlib.use("Agg")       # file output only; no interactive display needed
+matplotlib.use("Agg")       # write files only; no interactive display
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -9,7 +8,6 @@ plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 8})
 
 
 def heatmap(ax, matrix, row_labels, col_labels, title, marks=None):
-    """Grey detection-rate heatmap in [0, 1]; ``marks`` adds a '*' per cell."""
     ax.imshow(matrix, cmap="Greys", vmin=0, vmax=1, aspect="auto")
     for i in range(matrix.shape[0]):
         for j in range(matrix.shape[1]):
@@ -23,7 +21,6 @@ def heatmap(ax, matrix, row_labels, col_labels, title, marks=None):
 
 
 def persistence_diagram(ax, h0, h1, title=""):
-    """Scatter a persistence diagram with the birth = death line for reference."""
     high = 1.0
     for dgm in (h0, h1):
         if len(dgm):
@@ -40,7 +37,6 @@ def persistence_diagram(ax, h0, h1, title=""):
 
 
 def calibration_curve(ax, sizes, rates, lows, highs, label):
-    """Rejection rate vs sample size with a shaded confidence band for one method."""
     sizes, rates = np.asarray(sizes), np.asarray(rates)
     line, = ax.plot(sizes, rates, marker="o", label=label)
     ax.fill_between(sizes, lows, highs, color=line.get_color(), alpha=0.15)
@@ -49,7 +45,6 @@ def calibration_curve(ax, sizes, rates, lows, highs, label):
 
 
 def save(fig, path):
-    """Tight-layout and write a figure, printing where it went."""
     fig.tight_layout()
     fig.savefig(path, dpi=220, bbox_inches="tight")
     print("saved", path)

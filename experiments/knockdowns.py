@@ -1,17 +1,4 @@
-"""Step 3 -- the same battery on the real K562 and RPE1 knockdowns.
-
-For each perturbation we draw ``R`` times: N control cells vs N perturbed cells,
-and run every test. Draw 0 is the primary analysis (BH-corrected across genes
-within a cell line); the fraction of draws that reject shows how robust a hit is.
-A control-vs-control group (controls split in two) is the on-data sanity check.
-
-Beyond the p-values we save the interpretable loop readout: the leading
-H1 lifetime for control vs perturbed, its signed change, and -- for the primary
-draw -- a bootstrap interval and the persistence diagrams themselves.
-
-    python experiments/03_real.py            # 15 draws per group
-    python experiments/03_real.py 5          # quicker
-"""
+"""Compare K562 and RPE1 knockdowns with controls across repeated cell samples."""
 import argparse
 import time
 from multiprocessing import Pool
@@ -21,22 +8,16 @@ import numpy as np
 import pandas as pd
 
 import config
-from topoperturb import data, features, homology, plotting, twosample
+from topoperturb import data, homology, plotting, twosample
 
-CONTROL = data.CONTROL
 N, SEED = config.N_CELLS, config.SEED
-CLOUDS = {cl: data.load_clouds(config.cloud_path(cl))[0] for cl in ("k562", "rpe1")}
 # (cell_line, group) in display order; a control-vs-control null per line
-GROUPS = [(cl, g) for cl in CLOUDS for g in config.TARGETS[cl] + ["control_vs_control"]]
+GROUPS = [(cl, g) for cl in config.TARGETS for g in config.TARGETS[cl] + ["control_vs_control"]]
 
 
-def sample(cell_line, group, draw):
-    """Draw a control and a perturbed cloud for one (group, draw); reproducible.
-
-    Controls come only from the testing pool: the reference controls that defined
-    the PCA axes are excluded, so no cell both built and is judged in the space.
-    """
-    Z, labels, _rows, reference = CLOUDS[cell_line]
+def sample(cell_line, group, draw, n_pcs=None):
+    """Return two cell groups and the RNG used for their permutation test."""
+    Z, labels, _rows, reference = config.clouds(cell_line, n_pcs)
     control_idx = data.testing_controls(labels, reference)
     rng = np.random.default_rng([SEED, 77, GROUPS.index((cell_line, group)), draw])
     if group == "control_vs_control":
@@ -48,17 +29,18 @@ def sample(cell_line, group, draw):
 
 
 def run(task):
-    """One draw of one group: battery p-values plus the signed loop change."""
-    cell_line, group, draw = task
-    control, perturbed, rng = sample(cell_line, group, draw)
+    """One draw: p-values/stats plus leading diffusion-H1 lifetimes."""
+    cell_line, group, draw, n_pcs = task
+    control, perturbed, rng = sample(cell_line, group, draw, n_pcs)
     row = {"cell_line": cell_line, "group": config.symbol(group), "draw": draw,
            **twosample.compare(control, perturbed, rng)}
-    row.update(features.signed_change(control, perturbed))
+    before, after = homology.leading_h1(control), homology.leading_h1(perturbed)
+    row.update(leading_H1_control=before, leading_H1_perturbed=after,
+               leading_H1_change=after - before)
     return row
 
 
 def benjamini_hochberg(pvalues):
-    """BH-adjusted q-values for a set of p-values."""
     p = np.asarray(pvalues, float)
     order = np.argsort(p)
     q = p[order] * len(p) / np.arange(1, len(p) + 1)
@@ -69,14 +51,15 @@ def benjamini_hochberg(pvalues):
 
 
 def summarise(draws):
-    """Per group and method: detection fraction, median p, primary p, BH q."""
+    """Per-group detection rates and BH-adjusted primary p-values."""
     rows = []
     for (cell_line, group), subset in draws.groupby(["cell_line", "group"], sort=False):
+        primary = subset.loc[subset.draw == 0].iloc[0]
         for method in twosample.METHODS:
             p = subset[f"p_{method}"]
             rows.append({"cell_line": cell_line, "group": group, "method": method,
                          "detect_frac": (p < 0.05).mean(), "median_p": p.median(),
-                         "p_primary": subset.loc[subset.draw == 0, f"p_{method}"].iloc[0]})
+                         "stat_primary": primary[f"obs_{method}"], "p_primary": primary[f"p_{method}"]})
     table = pd.DataFrame(rows)
     is_gene = ~table.group.str.startswith(("control", "pos."))
     for (_cl, _m), idx in table[is_gene].groupby(["cell_line", "method"]).groups.items():
@@ -84,18 +67,47 @@ def summarise(draws):
     return table
 
 
-def feature_report(out):
-    """Primary-draw loop readout + saved diagrams for the real perturbations."""
+def save_zmat2_figure(out, n_pcs=None):
+    """Show how the distance metric changes H1 on the same primary draw."""
+    control, knockdown, _ = sample("rpe1", "ENSG00000146007", 0, n_pcs)
+    metrics = ("euclidean", "diffusion")
+    summaries = [homology.summarize(cloud, metrics) for cloud in (control, knockdown)]
+    fig, axes = plotting.plt.subplots(2, 2, figsize=(8, 7))
+    fig.suptitle(f"RPE1 ZMAT2 · H1 persistence · {config.representation(n_pcs)}", fontsize=14)
+
+    for metric, row in zip(metrics, axes):
+        diagrams = [summary[metric]["H1"] for summary in summaries]
+        points = np.concatenate(diagrams)
+        low, high = (points.min(), points.max()) if points.size else (0.0, 1.0)
+        pad = max((high - low) * 0.08, 0.005)
+        limits = (max(0, low - pad), high + pad)
+        for ax, diagram, group in zip(row, diagrams, ("Control", "ZMAT2 knockdown")):
+            ax.plot(limits, limits, color="0.7", linewidth=1)
+            ax.set(xlim=limits, ylim=limits, aspect="equal", xlabel="Birth", ylabel="Death")
+            ax.set_title(f"{metric.capitalize()} · {group} ({len(diagram)} loops)")
+            if not len(diagram):
+                ax.text(0.05, 0.9, "No H1 features", transform=ax.transAxes)
+                continue
+            birth, death = diagram.T
+            ax.scatter(birth, death, s=20, color="#4477aa", alpha=0.8)
+            longest = np.argmax(death - birth)
+            point = diagram[longest]
+            ax.scatter(*point, s=54, facecolors="none", edgecolors="#a13920", zorder=3)
+            ax.annotate(f"Longest lifetime {(death - birth)[longest]:.3f}",
+                        xy=point, xytext=(0.04, 0.78), textcoords="axes fraction",
+                        arrowprops={"arrowstyle": "->", "color": "#a13920"},
+                        bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.9})
+    plotting.save(fig, out / "rpe1_zmat2_h1.png")
+    plotting.plt.close(fig)
+
+
+def save_diagrams(out, n_pcs=None):
+    """Diffusion diagrams for each group’s primary draw."""
     (out / "diagrams").mkdir(parents=True, exist_ok=True)
-    rows = []
     for cell_line, group in GROUPS:
         if group == "control_vs_control":
             continue
-        control, perturbed, rng = sample(cell_line, group, 0)
-        row = {"cell_line": cell_line, "group": config.symbol(group)}
-        row.update(features.signed_change(control, perturbed))
-        row.update(features.bootstrap_leading_h1(perturbed, rng=rng))
-        rows.append(row)
+        control, perturbed, _rng = sample(cell_line, group, 0, n_pcs)
         h0c, h1c = homology.summarize(control, ("diffusion",))["diffusion"].values()
         h0p, h1p = homology.summarize(perturbed, ("diffusion",))["diffusion"].values()
         fig, (ax1, ax2) = plotting.plt.subplots(1, 2, figsize=(7, 3.4), sharex=True, sharey=True)
@@ -103,18 +115,23 @@ def feature_report(out):
         plotting.persistence_diagram(ax2, h0p, h1p, f"{cell_line} {config.symbol(group)}")
         name = config.symbol(group).replace(". ", "_")      # "pos. control" -> "pos_control"
         plotting.save(fig, out / "diagrams" / f"{cell_line}_{name}.png")
-    pd.DataFrame(rows).to_csv(out / "real_features.csv", index=False)
 
 
-def main(repeats, out):
+def main(repeats, out, n_pcs=None, details=False):
+    out = out / config.representation(n_pcs)
     out.mkdir(parents=True, exist_ok=True)
-    tasks = [(cl, g, d) for d in range(repeats) for cl, g in GROUPS]
+    tasks = [(cl, g, d, n_pcs) for d in range(repeats) for cl, g in GROUPS]
     with Pool(8) as pool:
         draws = pd.DataFrame(pool.map(run, tasks, chunksize=1))
-    draws.to_csv(out / "real_draws.csv", index=False)
+    if details:
+        detail_dir = out / "details"
+        detail_dir.mkdir(exist_ok=True)
+        draws.to_csv(detail_dir / "real_draws.csv", index=False)
+        save_diagrams(detail_dir, n_pcs)
     table = summarise(draws)
+    table["representation"] = config.representation(n_pcs)
+    table["n_draws"] = repeats
     table.to_csv(out / "real.csv", index=False)
-    feature_report(out)
 
     order = list(dict.fromkeys(zip(table.cell_line, table.group)))
     detect = table.pivot_table(index=["cell_line", "group"], columns="method",
@@ -126,6 +143,7 @@ def main(repeats, out):
                      "Real knockdowns: % of draws with p < 0.05   (* BH q < 0.05 on primary draw)",
                      marks=np.nan_to_num(q.values, nan=1) < 0.05)
     plotting.save(fig, out / "real.png")
+    save_zmat2_figure(out, n_pcs)
     print(detect.round(2).to_string())
 
 
@@ -134,7 +152,9 @@ if __name__ == "__main__":
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("repeats", type=int, nargs="?", default=15)
     parser.add_argument("--output", type=Path, default=config.RESULTS)
+    config.add_representation_option(parser)
+    parser.add_argument("--details", action="store_true", help="Also save individual draws and diagrams.")
     args = parser.parse_args()
     t = time.time()
-    main(args.repeats, args.output)
+    main(args.repeats, args.output, args.n_pcs, args.details)
     print(f"{time.time() - t:.0f}s")

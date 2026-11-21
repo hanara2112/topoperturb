@@ -1,115 +1,80 @@
-# Methods: formulas, references, and how they are checked
+# Methods
 
-Every method lives in a small module of the `topoperturb` package and is verified
-against an independent reference by
-[`experiments/verify_methods.py`](../experiments/verify_methods.py).
+This note follows the order I run things.  
+For every comparison I take **150 knockdown cells** and **150 non-targeting controls** from the same cell line ([DATA.md](DATA.md)).  
+All six statistics below see the **same** cells. For the persistent-homology tests, the only thing I change is how I measure distance inside each group.
 
-## Three questions, kept separate
+Code: [twosample.py](../topoperturb/twosample.py) · [distances.py](../topoperturb/distances.py) · [homology.py](../topoperturb/homology.py) · [knockdowns.py](../experiments/knockdowns.py)
 
-A single "significant" result is easy to over-read. We separate three questions and
-report them with different evidence:
+## 1. Two simple baselines (no topology)
 
-| Question | Evidence | Where |
-|---|---|---|
-| Do the two clouds differ at all? | permutation test of any statistic | `twosample.permutation_test` |
-| Does the difference exceed a Gaussian? | covariance-matched surrogate test | `twosample.surrogate_test` |
-| *What* shape changed, and by how much? | leading H1 lifetime, signed change, bootstrap CI | `features.py` |
+I first ask whether the two groups differ in a plain way.
 
-A significant diagram distance is a starting point, not proof of a biological loop.
+- **Energy distance** (Peidli et al. / scPerturb): compares average between-group distances with average within-group distances.
+- **Covariance difference**: Frobenius norm of (sample covariance of knockdown − sample covariance of control). This reacts to changes in variance and how genes covary.
 
-## Spectral distances ([`distances.py`](../topoperturb/distances.py))
+Both use the expression coordinates directly.
 
-Persistent homology sees only the distance matrix it is given. On a kNN graph of
-the cells, two intrinsic distances recover loops and clusters that Euclidean
-distance blurs, following **Damrich, Berens & Kobak, NeurIPS 2024**:
+## 2. Distances inside each group (for persistent homology)
 
-- **Diffusion distance** at time `t`: distance between the landing distributions of
-  `t`-step random walks, from the eigendecomposition of the normalised adjacency.
-- **Effective-resistance distance**: resistance of the graph viewed as a network of
-  unit resistors, with the von Luxburg correction that removes the degree term.
+I build a distance matrix for the 150 knockdown cells, and another for the 150 controls.
 
-*Check:* the effective-resistance machinery (Laplacian pseudoinverse) matches
-`networkx.resistance_distance` to ~1e-16; the correction is a documented additive
-term on top of that.
+- **Euclidean**: ordinary distance in expression space.
+- **Diffusion** and **corrected effective resistance**: I follow Damrich et al. I join two cells if either is among the other’s 15 nearest neighbours. Diffusion uses 8 steps of a random walk on that graph. Corrected effective resistance uses the same graph as an electrical network.
 
-## Persistent homology ([`homology.py`](../topoperturb/homology.py))
+Then I divide each distance matrix by its mean off-diagonal value. After that, both groups have the same average distance scale.
 
-`ripser` builds the Vietoris–Rips persistence (H0 = components, H1 = loops) from a
-distance matrix; each diagram point is a `(birth, death)` pair. Distances are scaled
-by their mean off-diagonal entry so a pure size difference does not look like a
-shape difference. Two diagrams are compared with the Wasserstein distance from
-`persim`.
+## 3. Persistence diagrams
 
-*Check:* a diagram's Wasserstein distance to itself is exactly zero.
+On each scaled distance matrix I run a Vietoris–Rips filtration with Ripser.
 
-## Two-sample tests ([`twosample.py`](../topoperturb/twosample.py))
+- **H0** tracks connected components as the distance threshold grows.
+- **H1** tracks loops.
 
-- **Energy distance** (Székely & Rizzo): `2·E‖A−B‖ − E‖A−A'‖ − E‖B−B'‖`, a strong
-  conventional comparator (also central to scPerturb). Zero only for identical
-  distributions.
-- **Permutation test**: shuffle the pooled cells `P_PERM = 199` times; the p-value is
-  `(1 + #{shuffled ≥ observed}) / (1 + P_PERM)`. One shared set of shuffles tests
-  every statistic. Raising the count improves *resolution*, not *validity*.
-- **Surrogate test**: compare the observed statistic to the same statistic between
-  Gaussian clouds matched to each group's mean and covariance (`M_SURR = 99`).
-  Rejection means the difference is bigger than mean and covariance alone produce —
-  it does **not** by itself prove a loop; any non-Gaussian structure can cause it.
+Each feature is a point (birth, death). Lifetime = death − birth.  
+I compare two diagrams with the **1-Wasserstein** distance (features may match the diagonal).
 
-*Check:* the energy distance matches its definition; the permutation test on
-identical Gaussians rejects at about the nominal 5%.
+I run:
 
-## Interpretable features ([`features.py`](../topoperturb/features.py))
+- Euclidean H0 and Euclidean H1  
+- diffusion H1  
+- corrected effective-resistance H1  
 
-- **Leading H1 lifetime** — how persistent the main loop is ("is there a ring").
-- **Signed change** — the leading lifetime in the perturbed cloud minus the control;
-  its sign says whether a loop *appeared/strengthened* or *weakened/vanished*, which
-  a distance alone cannot.
-- **Bootstrap interval** — resample the cells to put a 95% band on the leading
-  lifetime, so a reported loop always comes with its reproducibility.
+Together with energy and covariance, that is **six tests per draw**.
 
-## Calibration ([`experiments/04_calibration.py`](../experiments/04_calibration.py))
+## 4. How the pipeline fits together
 
-Because the representation and the normalised statistics are chosen before testing,
-calibration is run as its own stage: comparing controls with controls across group
-sizes, reporting each method's false-positive rate with a Wilson interval and a KS
-test of p-value uniformity. Treat surrogate results as exploratory until a method
-passes this check. Cells are drawn only from the testing controls, so the PCA axes
-are independent of the null being measured (`docs/DATA.md`).
+```text
+same 150 + 150 cells
+  ├─ energy
+  ├─ covariance difference
+  └─ distance inside each group (Euclidean / diffusion / eff. res.)
+        → scale mean off-diagonal to 1
+        → Vietoris–Rips → H0 / H1 diagrams
+        → 1-Wasserstein between the two groups
+              ↓
+        shuffle labels 199 times (same shuffles for all six tests)
+              ↓
+        p = (b + 1) / 200
+```
 
-## Input space ([`experiments/05_compare_spaces.py`](../experiments/05_compare_spaces.py))
+Here *b* is how many shuffled runs were at least as large as the real statistic.
 
-Nothing after step 1 needs PCA: `distances` and `homology` take any point cloud, so
-the normalised gene matrix can be fed in directly. `05_compare_spaces` runs the same
-battery on the same cells and permutations in 30-PC space and in gene space, and
-reports graph connectivity, distance concentration, 15-NN agreement, null rate,
-sensitivity and runtime. The 30-PC space is primary (better distance contrast, faster,
-no null inflation); gene space is kept as a sensitivity baseline. Leading-H1 lifetimes
-are representation-dependent, so a loop readout must always name its space. Results
-and limits: [`RESULTS.md`](RESULTS.md) §5.
+## 5. Repeats and multiple testing
 
-## Parameters
+I repeat the random cell draw **15 times** per knockdown.  
+**Draw 0** is the primary test I report with a corrected p-value.  
+Within each cell line and each method, I adjust the primary p-values across knockdowns with Benjamini–Hochberg. I leave out the positive control and the control-vs-control rows when I adjust.  
+I also count how often the unadjusted p-value is below 0.05 across the 15 draws.
 
-| Constant | Value | Meaning | Where |
-|---|---|---|---|
-| `N_PCS` | 30 | principal components | `experiments/config.py` |
-| `N_CELLS` | 150 | cells per group per comparison | `experiments/config.py` |
-| `K_NN` | 15 | kNN graph neighbours (raised by 5 until the graph is connected) | `distances.py` |
-| `T_DIFF` | 8 | diffusion time | `distances.py` |
-| `P_PERM` | 199 | label permutations (p-value resolution 1/200) | `twosample.py` |
-| `M_SURR` | 99 | Gaussian surrogate pairs | `twosample.py` |
-| `SEED` | 42 | global seed | everywhere |
+## 6. Two checks before I trust the real knockdowns
 
-## Verification summary
+**Synthetic clouds** ([synthetic.py](../experiments/synthetic.py))  
+I make 12 known changes (mean shift, scaling, heavy tails, rings, …), 40 times each, in 622 dimensions.  
+The main Gaussian variances come from the K562 control spectrum.  
+This tells me which tests reject under which kind of change.
 
-`python experiments/verify_methods.py` runs eight checks; all pass:
-
-| Component | Checked against | Result |
-|---|---|---|
-| effective resistance | `networkx.resistance_distance` | max error 1.1e-16 |
-| diffusion distance | direct `D⁻¹A` transition-matrix computation, t = 1, 4, 8 | correlation 1 (same up to a global scale, removed by the mean scaling) |
-| both spectral distances | symmetry, zero diagonal, non-negativity | pass |
-| H1 detection | points on a circle | one dominant loop (lifetime 1.32) |
-| PCA reference split | disjointness from testable cells; PCA fitted directly on the reference rows | pass |
-| energy distance | its definition | pass |
-| diagram distance | self-distance 0, symmetry, monotone in bar length | pass |
-| permutation test | identical Gaussians | 2/40 rejections |
+**Control vs control** ([calibration.py](../experiments/calibration.py))  
+I compare two disjoint groups of real controls at 75, 100, and 150 cells, 200 times per size and cell line.  
+With 199 shuffles and a strict p < 0.05 cutoff, 9 of 200 possible ranks count as a rejection, so the reference rate is 4.5%.  
+If my methods sit near that rate on real controls, the false-alarm level looks reasonable.

@@ -1,2 +1,0 @@
-# Exact versions are pinned in pyproject.toml; this installs the package with them.
--e .[verify]
