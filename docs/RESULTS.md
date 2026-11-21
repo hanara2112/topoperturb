@@ -3,11 +3,11 @@
 These numbers are from the default run that uses all genes in each panel.  
 Files: [results/genes/](../results/genes/).
 
-I read the outputs in the same order I ran the experiment: calibration → synthetic → real knockdowns → one diagram figure.
+We report results in the same order as the experiment: calibration → synthetic → real knockdowns → one diagram figure.
 
 ## 1. Control vs control (false alarms)
 
-I ran 1,200 control-vs-control draws. Across six methods that is 7,200 tests.  
+We ran 1,200 control-vs-control draws. Across six methods that is 7,200 tests.  
 **312** of them rejected (4.33%).  
 By method, cell line, and sample size the rate sat between **2.0%** and **7.5%**.  
 That is close to the 4.5% reference from the permutation setup.  
@@ -37,7 +37,7 @@ Full numbers: [real.csv](../results/genes/real.csv)
 **Euclidean H1** did not call those two after the same correction.  
 Energy also rejected both.
 
-I am not reading the diagrams as a biological “cycle.”  
+We do not read the diagrams as a biological “cycle.”  
 Each draw resamples from a small pool (192 ZMAT2 cells, 173 CPSF3 cells), so the 15 draws are not independent biological replicates.
 
 ### Heatmap
@@ -47,9 +47,9 @@ Star = primary-draw BH q < 0.05.
 
 ![Knockdown heatmap](../results/genes/real.png)
 
-## 4. Looking at the ZMAT2 diagrams (draw 0)
+## 4. ZMAT2 diagrams (draw 0)
 
-I plotted the same 150 control cells and the same 150 ZMAT2 cells under Euclidean and under diffusion.
+We plotted the same 150 control cells and the same 150 ZMAT2 cells under Euclidean and under diffusion.
 
 | Distance | Control H1 features | ZMAT2 H1 features | Longest lifetime |
 |---|---:|---:|---|

@@ -1,7 +1,7 @@
 # TopoPerturb
 
-I compare knockdown cells to non-targeting controls on CausalBench K562 and RPE1.  
-I look at persistence diagrams under three distances (Euclidean, diffusion, corrected effective resistance), and I also run energy distance and a covariance difference as simple baselines.
+We compare knockdown cells to non-targeting controls on CausalBench K562 and RPE1.  
+We look at persistence diagrams under three distances (Euclidean, diffusion, corrected effective resistance), and we also run energy distance and a covariance difference as simple baselines.
 
 [Data](docs/DATA.md) · [Methods](docs/METHODS.md) · [Results](docs/RESULTS.md)
 
