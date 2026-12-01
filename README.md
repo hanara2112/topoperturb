@@ -7,7 +7,7 @@ On 12 knockdown genes, energy distance rejects almost everything; diffusion \(H_
 A real next step is a topology-specific test: nulls or summaries that match mean, covariance, and density.
 
 Details: [`docs/DATA.md`](docs/DATA.md), [`docs/METHODS.md`](docs/METHODS.md), [`docs/RESULTS.md`](docs/RESULTS.md).  
-Data tables download from Hugging Face on first run. Python >= 3.9.
+Data tables download from Hugging Face ([`huggingbahl21/causalbench`](https://huggingface.co/datasets/huggingbahl21/causalbench)) on first run. Python >= 3.9.
 
 ## Run
 
@@ -20,3 +20,10 @@ python experiments/run_pipeline.py
 ```
 
 Outputs go to [`results/genes/`](results/genes/).
+
+## References
+
+- Replogle et al. (2022). Perturb-seq screens. [Cell](https://doi.org/10.1016/j.cell.2022.05.013)
+- Chevalley et al. (2025). CausalBench. [Communications Biology](https://doi.org/10.1038/s42003-025-07764-y)
+- Peidli et al. (2024). Energy distance for single-cell perturbations. [Nature Methods](https://doi.org/10.1038/s41592-023-02144-y)
+- Damrich, Berens & Kobak (2024). Diffusion and corrected effective resistance for PH. [NeurIPS](https://proceedings.neurips.cc/paper_files/paper/2024/hash/4a32a646254d2e37fc74a38d65796552-Abstract-Conference.html)
