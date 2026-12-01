@@ -44,6 +44,38 @@ def calibration_curve(ax, sizes, rates, lows, highs, label):
     ax.set_ylabel("false-positive rate")
 
 
+def null_histogram(ax, null_values, observed, title="", xlabel="statistic"):
+    """Histogram of permutation null with observed value marked."""
+    null_values = np.asarray(null_values, float)
+    ax.hist(null_values, bins=20, color="0.75", edgecolor="0.45",
+            density=True, label="permutation null")
+    ax.axvline(observed, color="#a13920", linewidth=1.6, label=f"observed = {observed:.3f}")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("density")
+    ax.set_title(title, fontsize=8)
+    ax.legend(fontsize=7, loc="upper right")
+
+
+def lifetime_histograms(ax, control_life, perturbed_life, labels=("Control", "Knockdown"), title=""):
+    """Overlay longest-to-shortest H1 lifetime histograms for two groups."""
+    control_life = np.asarray(control_life, float)
+    perturbed_life = np.asarray(perturbed_life, float)
+    high = max(
+        float(control_life.max()) if control_life.size else 0.0,
+        float(perturbed_life.max()) if perturbed_life.size else 0.0,
+        1e-3,
+    )
+    bins = np.linspace(0.0, high, 16)
+    ax.hist(control_life, bins=bins, alpha=0.55, color="#4477aa",
+            edgecolor="0.35", label=f"{labels[0]} (n={len(control_life)})")
+    ax.hist(perturbed_life, bins=bins, alpha=0.55, color="#cc6677",
+            edgecolor="0.35", label=f"{labels[1]} (n={len(perturbed_life)})")
+    ax.set_xlabel("H1 lifetime")
+    ax.set_ylabel("count")
+    ax.set_title(title, fontsize=8)
+    ax.legend(fontsize=7, loc="upper right")
+
+
 def save(fig, path):
     fig.tight_layout()
     fig.savefig(path, dpi=220, bbox_inches="tight")

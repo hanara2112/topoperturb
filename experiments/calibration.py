@@ -52,6 +52,25 @@ def main(draws_per_cell, out, n_pcs):
     table.to_csv(out / "calibration.csv", index=False)
     print(table.to_string(index=False))
 
+    from topoperturb import plotting
+    rep = config.representation(n_pcs)
+    fig, axes = plotting.plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
+    for ax, cell_line in zip(axes, ("k562", "rpe1")):
+        subset = table[table.cell_line == cell_line]
+        for method in twosample.METHODS:
+            rows = subset[subset.method == method].sort_values("size")
+            plotting.calibration_curve(
+                ax, rows["size"], rows["false_positive_rate"],
+                rows["ci_low"], rows["ci_high"], method,
+            )
+        ax.axhline(0.045, color="0.4", linestyle="--", linewidth=0.9, label="reference 4.5%")
+        ax.set_title(f"{cell_line}: control–control FPR ({rep})", loc="left", fontsize=9)
+        ax.set_ylim(0, 0.12)
+        ax.set_xticks([75, 100, 150])
+    axes[1].legend(fontsize=6, loc="upper right", ncol=2)
+    plotting.save(fig, out / "calibration.png")
+    plotting.plt.close(fig)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__,

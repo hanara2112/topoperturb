@@ -8,6 +8,9 @@ __pycache__/
 results/local/
 results/check/
 data/cache/
+# Local Overleaf export (report, slides, figures)
+overleaf_upload/
+overleaf_upload.zip
 
 # Prepared PCA clouds are reproducible from step 1
 data/k562/

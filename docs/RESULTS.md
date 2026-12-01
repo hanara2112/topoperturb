@@ -59,3 +59,22 @@ We plotted the same 150 control cells and the same 150 ZMAT2 cells under Euclide
 The diffusion diagram distance was 0.724. The single largest matching cost was about 39% of that. Several features moved, not only one bar.
 
 ![RPE1 ZMAT2 H1](../results/genes/rpe1_zmat2_h1.png)
+
+### Extra figures (talk)
+
+Calibration / synthetic PNGs must come from the **genes** CSVs
+(`python experiments/remake_figures.py --copy-overleaf`), not `results/archive/`
+(those titles say 30 PCs).
+
+Extra talk figures: `python experiments/extra_figures.py --copy-overleaf` (primary draw only).
+
+| Figure | File |
+|---|---|
+| CPSF3 Euclidean vs diffusion $H_1$ | [rpe1_cpsf3_h1.png](../results/genes/rpe1_cpsf3_h1.png) |
+| Diff-$H_1$ $W_1$ vs permutation null | [rpe1_diff_h1_null.png](../results/genes/rpe1_diff_h1_null.png) |
+| Diff-$H_1$ lifetime histograms | [rpe1_diff_h1_lifetimes.png](../results/genes/rpe1_diff_h1_lifetimes.png) |
+
+Summary table: [extra_figures_summary.csv](../results/genes/extra_figures_summary.csv).
+
+On draw 0, diffusion $H_1$ $W_1$ is 0.724 for both ZMAT2 ($p=0.005$) and CPSF3 ($p=0.010$).  
+ZMAT2 shortens the longest bar (0.404 → 0.038); CPSF3 does not (0.325 → 0.397), so the CPSF3 signal is not a single-bar story.

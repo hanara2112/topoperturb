@@ -139,6 +139,17 @@ def main(repeats, out, n_pcs=None):
     matrix = matrix.loc[list(CONDITIONS), twosample.METHODS]
     print(matrix.round(2).to_string())
 
+    # Keep PNG aligned with this CSV (same condition order / genes or PCs label)
+    from topoperturb import plotting
+    label_map = {c: f"{c} ({changed})" for c, (_fam, changed) in CONDITIONS.items()}
+    fig, ax = plotting.plt.subplots(figsize=(7.5, 5.8))
+    plotting.heatmap(
+        ax, matrix.values, [label_map[c] for c in CONDITIONS], twosample.METHODS,
+        f"Synthetic benchmark: % of replicates with p < 0.05  ({config.representation(n_pcs)})",
+    )
+    plotting.save(fig, out / "synthetic.png")
+    plotting.plt.close(fig)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__,

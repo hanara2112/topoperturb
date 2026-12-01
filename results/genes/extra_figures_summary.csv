@@ -1,0 +1,3 @@
+cell_line,group,method,obs_W1,p_perm,n_h1_control,n_h1_perturbed,max_life_control,max_life_perturbed
+rpe1,ZMAT2,diffusion_H1,0.7241573157549313,0.005,27,20,0.40443575382232666,0.03762398660182953
+rpe1,CPSF3,diffusion_H1,0.7242111836945354,0.01,27,36,0.32470569014549255,0.39739930629730225

@@ -67,21 +67,27 @@ def summarise(draws):
     return table
 
 
-def save_zmat2_figure(out, n_pcs=None):
-    """Show how the distance metric changes H1 on the same primary draw."""
-    control, knockdown, _ = sample("rpe1", "ENSG00000146007", 0, n_pcs)
-    metrics = ("euclidean", "diffusion")
+def save_metric_h1_figure(out, cell_line, gene, draw=0, n_pcs=None,
+                          metrics=("euclidean", "diffusion")):
+    """Compare H1 diagrams under two metrics on the same cell draw."""
+    control, knockdown, _ = sample(cell_line, gene, draw, n_pcs)
+    symbol = config.symbol(gene)
     summaries = [homology.summarize(cloud, metrics) for cloud in (control, knockdown)]
-    fig, axes = plotting.plt.subplots(2, 2, figsize=(8, 7))
-    fig.suptitle(f"RPE1 ZMAT2 · H1 persistence · {config.representation(n_pcs)}", fontsize=14)
+    fig, axes = plotting.plt.subplots(len(metrics), 2, figsize=(8, 3.5 * len(metrics)))
+    if len(metrics) == 1:
+        axes = np.asarray([axes])
+    fig.suptitle(
+        f"{cell_line.upper()} {symbol} · H1 persistence · {config.representation(n_pcs)}",
+        fontsize=14,
+    )
 
     for metric, row in zip(metrics, axes):
         diagrams = [summary[metric]["H1"] for summary in summaries]
-        points = np.concatenate(diagrams)
+        points = np.concatenate([d for d in diagrams if len(d)]) if any(len(d) for d in diagrams) else np.empty((0, 2))
         low, high = (points.min(), points.max()) if points.size else (0.0, 1.0)
         pad = max((high - low) * 0.08, 0.005)
         limits = (max(0, low - pad), high + pad)
-        for ax, diagram, group in zip(row, diagrams, ("Control", "ZMAT2 knockdown")):
+        for ax, diagram, group in zip(row, diagrams, ("Control", f"{symbol} knockdown")):
             ax.plot(limits, limits, color="0.7", linewidth=1)
             ax.set(xlim=limits, ylim=limits, aspect="equal", xlabel="Birth", ylabel="Death")
             ax.set_title(f"{metric.capitalize()} · {group} ({len(diagram)} loops)")
@@ -97,8 +103,15 @@ def save_zmat2_figure(out, n_pcs=None):
                         xy=point, xytext=(0.04, 0.78), textcoords="axes fraction",
                         arrowprops={"arrowstyle": "->", "color": "#a13920"},
                         bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.9})
-    plotting.save(fig, out / "rpe1_zmat2_h1.png")
+    name = f"{cell_line}_{symbol.lower()}_h1.png"
+    plotting.save(fig, out / name)
     plotting.plt.close(fig)
+    return out / name
+
+
+def save_zmat2_figure(out, n_pcs=None):
+    """Backward-compatible wrapper for the primary ZMAT2 diagram panel."""
+    return save_metric_h1_figure(out, "rpe1", "ENSG00000146007", 0, n_pcs)
 
 
 def save_diagrams(out, n_pcs=None):
@@ -143,7 +156,8 @@ def main(repeats, out, n_pcs=None, details=False):
                      "Real knockdowns: % of draws with p < 0.05   (* BH q < 0.05 on primary draw)",
                      marks=np.nan_to_num(q.values, nan=1) < 0.05)
     plotting.save(fig, out / "real.png")
-    save_zmat2_figure(out, n_pcs)
+    save_metric_h1_figure(out, "rpe1", "ENSG00000146007", 0, n_pcs)  # ZMAT2
+    save_metric_h1_figure(out, "rpe1", "ENSG00000119203", 0, n_pcs)  # CPSF3
     print(detect.round(2).to_string())
 
 
